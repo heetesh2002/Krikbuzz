@@ -7,8 +7,18 @@ def _bool(name: str, default: bool) -> bool:
     return default if v is None else v.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _database_url() -> str:
+    """Normalize Render-style postgres:// or postgresql:// URLs for asyncpg."""
+    url = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./krikbuzz.db").strip()
+    if url.startswith("postgres://"):
+        return "postgresql+asyncpg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+asyncpg://" + url[len("postgresql://"):]
+    return url
+
+
 class Settings:
-    database_url: str = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./krikbuzz.db")
+    database_url: str = _database_url()
     jwt_secret: str = os.getenv("JWT_SECRET", "dev-secret-change-me")
     jwt_hours: int = int(os.getenv("JWT_HOURS", "72"))
 
