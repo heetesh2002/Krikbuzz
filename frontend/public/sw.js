@@ -1,5 +1,5 @@
 // Krikbuzz Live service worker: app shell works offline, and the last scoreboard is served when the network is gone.
-const SHELL = 'kb-shell-v3'
+const SHELL = 'kb-shell-v4'
 const DATA = 'kb-data-v1'
 
 self.addEventListener('install', (e) => {
@@ -23,7 +23,15 @@ self.addEventListener('fetch', (e) => {
     return
   }
   if (url.pathname.startsWith('/api/')) return
-  // app shell: cache first, refresh in the background
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    // network first for HTML so new deployments appear immediately
+    e.respondWith(
+      fetch(req).then((res) => { const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); return res })
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('/'))),
+    )
+    return
+  }
+  // hashed static assets: cache first, refresh in the background
   e.respondWith(
     caches.match(req).then((hit) => {
       const net = fetch(req).then((res) => { const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); return res }).catch(() => hit || caches.match('/'))
