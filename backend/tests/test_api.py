@@ -151,3 +151,19 @@ def test_fan_reaction_broadcasts_live(client, fan):
         msg = ws.receive_json()
         assert msg["type"] == "reaction" and msg["emoji"] == "🔥" and msg["name"] == user["name"]
     assert client.post("/api/matches/demo/react", json={"emoji": "🚫"}).status_code == 422
+
+
+def test_seed_admin_syncs_updated_password(client):
+    import asyncio
+    from app.auth import seed_admin
+    from app.config import settings
+
+    original = settings.admin_password
+    try:
+        settings.admin_password = "rotated-password-1"
+        asyncio.run(seed_admin())
+        r = client.post("/api/auth/login", json={"email": settings.admin_email, "password": "rotated-password-1"})
+        assert r.status_code == 200 and r.json()["user"]["role"] == "admin"
+    finally:
+        settings.admin_password = original
+        asyncio.run(seed_admin())

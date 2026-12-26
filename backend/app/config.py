@@ -2,6 +2,32 @@
 import os
 
 
+def _load_dotenv() -> None:
+    """Load key=value pairs from a nearby .env without overriding real env vars."""
+    candidates = [
+        os.path.join(os.getcwd(), ".env"),
+        os.path.join(os.path.dirname(__file__), "..", "..", ".env"),
+    ]
+    for path in candidates:
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in {"'", '"'}:
+                    v = v[1:-1]
+                if k:
+                    os.environ.setdefault(k, v)
+        break
+
+
+_load_dotenv()
+
+
 def _bool(name: str, default: bool) -> bool:
     v = os.getenv(name)
     return default if v is None else v.strip().lower() in {"1", "true", "yes", "on"}

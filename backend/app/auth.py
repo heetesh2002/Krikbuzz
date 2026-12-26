@@ -62,12 +62,17 @@ async def admin_user(user: User = Depends(current_user)) -> User:
 
 
 async def seed_admin() -> None:
+    email = settings.admin_email.strip().lower()
     async with SessionLocal() as s:
-        exists = (await s.execute(select(User).where(User.email == settings.admin_email.lower()))).scalar_one_or_none()
+        exists = (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
         if not exists:
-            s.add(User(email=settings.admin_email.lower(), name="Match Admin", role="admin",
+            s.add(User(email=email, name="Match Admin", role="admin",
                        password_hash=await hash_password(settings.admin_password)))
             try:
                 await s.commit()
             except IntegrityError:
                 await s.rollback()
+        elif not await verify_password(settings.admin_password, exists.password_hash) or exists.role != "admin":
+            exists.role = "admin"
+            exists.password_hash = await hash_password(settings.admin_password)
+            await s.commit()
