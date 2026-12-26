@@ -167,3 +167,60 @@ def test_seed_admin_syncs_updated_password(client):
     finally:
         settings.admin_password = original
         asyncio.run(seed_admin())
+
+
+def test_admin_can_toggle_chat_and_predictions_and_broadcasts_ws(client, admin, fan):
+    headers, _ = fan
+    sim(client, admin, 1)
+    assert client.patch("/api/admin/settings", json={"chat_enabled": False}, headers=headers).status_code == 403
+
+    with client.websocket_connect("/ws?matchId=demo") as ws:
+        r = client.patch("/api/admin/settings", json={"chat_enabled": False, "predictions_enabled": False}, headers=admin)
+        assert r.status_code == 200
+        assert r.json() == {"chat_enabled": False, "predictions_enabled": False}
+        msg = ws.receive_json()
+        assert msg == {"type": "settings", "chat_enabled": False, "predictions_enabled": False}
+
+    assert client.get("/api/settings").json() == {"chat_enabled": False, "predictions_enabled": False}
+    assert client.post("/api/matches/demo/chat", json={"text": "hello"}, headers=headers).status_code == 403
+    o = None
+    for _ in range(12):
+        o = client.get("/api/matches/demo/state").json()["open_over"]
+        if o is not None:
+            break
+        sim(client, admin, 1)
+    assert o is not None
+    assert client.post("/api/matches/demo/predictions", json={"innings": o["innings"], "over": o["over"], "bucket": "6-10"}, headers=headers).status_code == 403
+
+    restore = client.patch("/api/admin/settings", json={"chat_enabled": True, "predictions_enabled": True}, headers=admin)
+    assert restore.status_code == 200
+    assert client.post("/api/matches/demo/chat", json={"text": "back on!"}, headers=headers).status_code == 201
+    assert client.post("/api/matches/demo/predictions", json={"innings": o["innings"], "over": o["over"], "bucket": "6-10"}, headers=headers).status_code == 201
+
+
+def test_admin_can_ban_and_unban_users(client, admin):
+    r = client.post("/api/auth/signup", json={"email": "troll@x.dev", "password": "secret12", "name": "Troll"})
+    assert r.status_code == 201
+    tok = r.json()["token"]
+    uid = r.json()["user"]["id"]
+    fan_headers = {"Authorization": f"Bearer {tok}"}
+
+    assert client.get("/api/admin/users", headers=fan_headers).status_code == 403
+    assert client.patch(f"/api/admin/users/{uid}", json={"is_banned": True}, headers=fan_headers).status_code == 403
+
+    users = client.get("/api/admin/users", headers=admin).json()["users"]
+    admin_row = next(u for u in users if u["role"] == "admin")
+    assert client.patch(f"/api/admin/users/{admin_row['id']}", json={"is_banned": True}, headers=admin).status_code == 400
+
+    banned = client.patch(f"/api/admin/users/{uid}", json={"is_banned": True}, headers=admin)
+    assert banned.status_code == 200 and banned.json()["user"]["is_banned"] is True
+
+    assert client.get("/api/auth/me", headers=fan_headers).status_code == 403
+    assert client.post("/api/matches/demo/chat", json={"text": "blocked"}, headers=fan_headers).status_code == 403
+    assert client.post("/api/matches/demo/react", json={"emoji": "🔥"}, headers=fan_headers).status_code == 403
+    assert client.post("/api/auth/login", json={"email": "troll@x.dev", "password": "secret12"}).status_code == 403
+
+    unbanned = client.patch(f"/api/admin/users/{uid}", json={"is_banned": False}, headers=admin)
+    assert unbanned.status_code == 200 and unbanned.json()["user"]["is_banned"] is False
+    assert client.post("/api/auth/login", json={"email": "troll@x.dev", "password": "secret12"}).status_code == 200
+    assert client.get("/api/auth/me", headers=fan_headers).status_code == 200

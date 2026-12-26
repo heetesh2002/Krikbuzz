@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api'
 import { IconSend } from './icons'
 
-export default function Chat({ matchId, chat, user, onLogin }) {
+export default function Chat({ matchId, chat, user, onLogin, chatEnabled = true }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,7 +42,9 @@ export default function Chat({ matchId, chat, user, onLogin }) {
           </p>
         ))}
       </div>
-      {user ? (
+      {!chatEnabled ? (
+        <p className="note bad" role="status">Fan chat is currently disabled by an admin.</p>
+      ) : user ? (
         <form onSubmit={send} className="composer">
           <label className="sr" htmlFor="chat-input">Message</label>
           <input id="chat-input" value={text} maxLength={300} autoComplete="off" placeholder="Message the other fans" onChange={(e) => setText(e.target.value)} />

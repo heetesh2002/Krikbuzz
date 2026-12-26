@@ -36,7 +36,7 @@ def decode_token(token: str) -> dict:
 
 
 def user_dict(u: User) -> dict:
-    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role}
+    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "is_banned": bool(u.is_banned)}
 
 
 async def current_user(request: Request) -> User:
@@ -52,6 +52,8 @@ async def current_user(request: Request) -> User:
         user = await s.get(User, uid)
     if not user:
         raise HTTPException(401, "Unknown user")
+    if user.is_banned:
+        raise HTTPException(403, "Your account has been banned")
     return user  # role is read from the database, never trusted from the token
 
 
@@ -66,13 +68,14 @@ async def seed_admin() -> None:
     async with SessionLocal() as s:
         exists = (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
         if not exists:
-            s.add(User(email=email, name="Match Admin", role="admin",
+            s.add(User(email=email, name="Match Admin", role="admin", is_banned=False,
                        password_hash=await hash_password(settings.admin_password)))
             try:
                 await s.commit()
             except IntegrityError:
                 await s.rollback()
-        elif not await verify_password(settings.admin_password, exists.password_hash) or exists.role != "admin":
+        elif not await verify_password(settings.admin_password, exists.password_hash) or exists.role != "admin" or exists.is_banned:
             exists.role = "admin"
+            exists.is_banned = False
             exists.password_hash = await hash_password(settings.admin_password)
             await s.commit()

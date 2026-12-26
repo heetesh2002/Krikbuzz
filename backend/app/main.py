@@ -23,7 +23,7 @@ from . import ai
 from .auth import (EMAIL_RE, admin_user, current_user, decode_token, hash_password, make_token, seed_admin, user_dict,
                    verify_password)
 from .config import settings
-from .db import Ball, ChatMessage, InningsSummary, Match, SessionLocal, User, init_db, utcnow
+from .db import Ball, ChatMessage, InningsSummary, Match, SessionLocal, SiteSetting, User, init_db, utcnow
 from .hub import hub
 from .scorecard import ball_dict
 from .service import demo_loop, engine, match_dict, seed_matches
@@ -62,6 +62,21 @@ async def health():
     return {"status": "ok"}
 
 
+async def get_site_settings() -> dict[str, bool]:
+    async with SessionLocal() as s:
+        rows = (await s.execute(select(SiteSetting))).scalars().all()
+    raw = {r.key: r.value for r in rows}
+    return {
+        "chat_enabled": raw.get("chat_enabled", "true") != "false",
+        "predictions_enabled": raw.get("predictions_enabled", "true") != "false",
+    }
+
+
+@app.get("/api/settings")
+async def public_settings():
+    return await get_site_settings()
+
+
 class SignupIn(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(min_length=6, max_length=128)
@@ -94,6 +109,8 @@ async def login(body: LoginIn):
         user = (await s.execute(select(User).where(User.email == body.email.strip().lower()))).scalar_one_or_none()
     if not user or not await verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Wrong email or password")
+    if user.is_banned:
+        raise HTTPException(403, "Your account has been banned")
     return {"token": make_token(user), "user": user_dict(user)}
 
 
@@ -182,6 +199,60 @@ async def simulate(mid: str, body: SimulateIn | None = None, _: User = Depends(a
     return {"balls": out, "last_seq": out[-1]["seq"]}
 
 
+class AdminSettingsIn(BaseModel):
+    chat_enabled: bool | None = None
+    predictions_enabled: bool | None = None
+
+
+class BanUserIn(BaseModel):
+    is_banned: bool
+
+
+@app.patch("/api/admin/settings")
+async def update_admin_settings(body: AdminSettingsIn, _: User = Depends(admin_user)):
+    updates = {}
+    if body.chat_enabled is not None:
+        updates["chat_enabled"] = "true" if body.chat_enabled else "false"
+    if body.predictions_enabled is not None:
+        updates["predictions_enabled"] = "true" if body.predictions_enabled else "false"
+    if updates:
+        async with SessionLocal() as s:
+            for k, v in updates.items():
+                existing = await s.get(SiteSetting, k)
+                if existing:
+                    existing.value = v
+                else:
+                    s.add(SiteSetting(key=k, value=v))
+            await s.commit()
+    state = await get_site_settings()
+    async with SessionLocal() as s:
+        mids = (await s.execute(select(Match.id))).scalars().all()
+    for mid in mids:
+        await hub.publish(mid, {"type": "settings", **state})
+    return state
+
+
+@app.get("/api/admin/users")
+async def list_users(_: User = Depends(admin_user)):
+    async with SessionLocal() as s:
+        rows = (await s.execute(select(User).order_by(User.created_at.desc(), User.id.desc()))).scalars().all()
+    return {"users": [user_dict(u) for u in rows]}
+
+
+@app.patch("/api/admin/users/{uid}")
+async def set_user_ban(uid: int, body: BanUserIn, _: User = Depends(admin_user)):
+    async with SessionLocal() as s:
+        target = await s.get(User, uid)
+        if not target:
+            raise HTTPException(404, "User not found")
+        if target.role == "admin":
+            raise HTTPException(400, "Cannot ban an admin account")
+        target.is_banned = body.is_banned
+        await s.commit()
+        await s.refresh(target)
+    return {"user": user_dict(target)}
+
+
 # ----------------------------------------------------------------------------- predictions
 class PredictionIn(BaseModel):
     innings: int = Field(ge=1, le=2)
@@ -191,6 +262,8 @@ class PredictionIn(BaseModel):
 
 @app.post("/api/matches/{mid}/predictions", status_code=201)
 async def predict(mid: str, body: PredictionIn, user: User = Depends(current_user)):
+    if not (await get_site_settings())["predictions_enabled"]:
+        raise HTTPException(403, "Predictions are currently disabled by an admin")
     return await engine.create_prediction(user, mid, body.innings, body.over, body.bucket)
 
 
@@ -228,6 +301,8 @@ class ChatIn(BaseModel):
 @app.post("/api/matches/{mid}/chat", status_code=201)
 async def chat(mid: str, body: ChatIn, user: User = Depends(current_user)):
     await _match_or_404(mid)
+    if not (await get_site_settings())["chat_enabled"]:
+        raise HTTPException(403, "Fan chat is currently disabled by an admin")
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "Message is empty")
@@ -307,7 +382,11 @@ async def react(mid: str, body: ReactionIn, request: Request):
             async with SessionLocal() as s:
                 u = await s.get(User, uid)
             if u:
+                if u.is_banned:
+                    raise HTTPException(403, "Your account has been banned")
                 name = u.name
+        except HTTPException:
+            raise
         except Exception:
             pass
 

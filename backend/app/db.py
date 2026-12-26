@@ -24,7 +24,14 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(80))
     password_hash: Mapped[str] = mapped_column(String(128))
     role: Mapped[str] = mapped_column(String(10), default="fan")  # fan | admin
+    is_banned: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SiteSetting(Base):
+    __tablename__ = "site_settings"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200))
 
 
 class Match(Base):
@@ -136,3 +143,9 @@ async def init_db() -> None:
         if not settings.database_url.startswith("sqlite"):
             await conn.execute(text("SELECT pg_advisory_xact_lock(74291038)"))
         await conn.run_sync(Base.metadata.create_all)
+        if settings.database_url.startswith("sqlite"):
+            cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(users)"))).fetchall()}
+            if "is_banned" not in cols:
+                await conn.execute(text("ALTER TABLE users ADD COLUMN is_banned BOOLEAN NOT NULL DEFAULT 0"))
+        else:
+            await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE"))

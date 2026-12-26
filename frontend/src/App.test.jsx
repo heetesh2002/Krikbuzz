@@ -164,6 +164,60 @@ test('opens profile menu instead of logging out, allows username change, and log
 
   // Log out option inside menu logs the user out
   fireEvent.click(screen.getByRole('button', { name: 'Profile menu' }))
+  expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull()
   fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
   expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy()
+})
+
+test('admin opens Settings from profile menu to disable chat/predictions and ban users', async () => {
+  localStorage.setItem('kb:token', 'admin-tok')
+  const baseFetch = globalThis.fetch
+  let currentSettings = { chat_enabled: true, predictions_enabled: true }
+  let usersList = [
+    { id: 1, name: 'Match Admin', email: 'admin@krikbuzz.live', role: 'admin', is_banned: false },
+    { id: 2, name: 'Spammer', email: 'spam@test.dev', role: 'fan', is_banned: false },
+  ]
+  globalThis.fetch = vi.fn(async (url, opts) => {
+    const u = String(url)
+    if (u.endsWith('/api/auth/me')) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ user: usersList[0] }) }
+    }
+    if (u.endsWith('/api/settings')) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => currentSettings }
+    }
+    if (u.endsWith('/api/admin/settings') && opts?.method === 'PATCH') {
+      currentSettings = { ...currentSettings, ...JSON.parse(opts.body) }
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => currentSettings }
+    }
+    if (u.endsWith('/api/admin/users')) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ users: usersList }) }
+    }
+    if (u.endsWith('/api/admin/users/2') && opts?.method === 'PATCH') {
+      const { is_banned } = JSON.parse(opts.body)
+      usersList = usersList.map((x) => (x.id === 2 ? { ...x, is_banned } : x))
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ user: usersList[1] }) }
+    }
+    return baseFetch(url, opts)
+  })
+
+  render(<App />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Profile menu' })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: 'Profile menu' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+
+  await waitFor(() => expect(screen.getByText('Admin settings')).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('Spammer')).toBeTruthy())
+
+  fireEvent.click(screen.getByRole('switch', { name: 'Enable fan chat' }))
+  await waitFor(() => expect(currentSettings.chat_enabled).toBe(false))
+
+  fireEvent.click(screen.getByRole('switch', { name: 'Enable predictions' }))
+  await waitFor(() => expect(currentSettings.predictions_enabled).toBe(false))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ban' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Unban' })).toBeTruthy())
+
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+  expect(screen.getByText('Fan chat is currently disabled by an admin.')).toBeTruthy()
 })

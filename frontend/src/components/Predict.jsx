@@ -7,7 +7,7 @@ const OPTIONS = [
   { bucket: '11+', big: '11+', title: '11 or more', hint: 'A big over' },
 ]
 
-export default function Predict({ matchId, view, user, onLogin, overResult }) {
+export default function Predict({ matchId, view, user, onLogin, overResult, predictionsEnabled = true }) {
   const [mine, setMine] = useState([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
@@ -46,14 +46,15 @@ export default function Predict({ matchId, view, user, onLogin, overResult }) {
       <div className="options" role="radiogroup" aria-label="Runs in the next over">
         {OPTIONS.map((o) => (
           <button key={o.bucket} role="radio" aria-checked={chosen?.bucket === o.bucket} className={`opt${chosen?.bucket === o.bucket ? ' on' : ''}`}
-            disabled={busy || !!chosen} onClick={() => pick(o.bucket)}>
+            disabled={busy || !!chosen || !predictionsEnabled} onClick={() => pick(o.bucket)}>
             <b aria-hidden="true">{o.big}</b>
             <strong>{o.title}</strong>
             <span>{o.hint}</span>
           </button>
         ))}
       </div>
-      {!user ? <button className="btn primary wide" onClick={onLogin}>Log in to predict</button> : null}
+      {!predictionsEnabled ? <p className="note bad" role="status">Predictions are currently disabled by an admin.</p> : null}
+      {!user && predictionsEnabled ? <button className="btn primary wide" onClick={onLogin}>Log in to predict</button> : null}
       {chosen ? <p className="note ok" role="status">You picked {chosen.bucket} for over {open.over + 1}. One prediction per over.</p> : null}
       {msg ? <p className={`note ${msg.ok ? 'ok' : 'bad'}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
       <p className="fine">10 points for the right range, 3 for the neighbouring one.</p>

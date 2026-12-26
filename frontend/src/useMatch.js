@@ -19,6 +19,7 @@ export function useMatch(matchId) {
   const [board, setBoard] = useState([])
   const [overResult, setOverResult] = useState(null)
   const [reactions, setReactions] = useState({ counts: EMPTY_REACTIONS, bursts: [] })
+  const [siteSettings, setSiteSettings] = useState({ chat_enabled: true, predictions_enabled: true })
   const [conn, setConn] = useState('connecting') // connecting | live | reconnecting
   const lastSeq = useRef(0)
   const lastMsg = useRef(Date.now())
@@ -38,6 +39,7 @@ export function useMatch(matchId) {
       try { localStorage.setItem(cacheKey(matchId), JSON.stringify({ match: st.match, balls: st.balls.slice(-80), seq: st.last_seq })) } catch {}
       api.summaries(matchId).then((r) => setSummaries(Object.fromEntries(r.summaries.map((s) => [`${s.game}-${s.innings}`, s])))).catch(() => {})
       api.chatHistory(matchId).then((r) => setChat(r.messages)).catch(() => {})
+      api.settings().then((r) => setSiteSettings({ chat_enabled: r.chat_enabled !== false, predictions_enabled: r.predictions_enabled !== false })).catch(() => {})
       refreshBoard()
       return true
     } catch (e) {
@@ -86,6 +88,9 @@ export function useMatch(matchId) {
           }))
           break
         case 'leaderboard':
+          break
+        case 'settings':
+          setSiteSettings({ chat_enabled: m.chat_enabled !== false, predictions_enabled: m.predictions_enabled !== false })
           break
         default:
       }
@@ -147,5 +152,5 @@ export function useMatch(matchId) {
   }, [matchId])
 
   const view = useMemo(() => derive(balls, match), [balls, match])
-  return { phase, error, offline, match, balls, view, summaries, chat, board, overResult, reactions, sendReaction, conn, reload: load, refreshBoard }
+  return { phase, error, offline, match, balls, view, summaries, chat, board, overResult, reactions, sendReaction, siteSettings, setSiteSettings, conn, reload: load, refreshBoard }
 }

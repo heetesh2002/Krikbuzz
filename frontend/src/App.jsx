@@ -11,8 +11,9 @@ import Ask from './components/Ask'
 import Stats from './components/Stats'
 import AuthDialog from './components/AuthDialog'
 import ProfileDialog from './components/ProfileDialog'
+import SettingsDialog from './components/SettingsDialog'
 import Snowfall from './components/Snowfall'
-import { IconChat, IconChevronDown, IconFeed, IconLogout, IconMoon, IconSnow, IconSpark, IconStats, IconSun, IconTarget, IconTrophy, IconUser, KrikbuzzLogo } from './components/icons'
+import { IconChat, IconChevronDown, IconFeed, IconLogout, IconMoon, IconSettings, IconSnow, IconSpark, IconStats, IconSun, IconTarget, IconTrophy, IconUser, KrikbuzzLogo } from './components/icons'
 
 function useMedia(q) {
   const get = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : false)
@@ -62,6 +63,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [profileEditOpen, setProfileEditOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const profileRef = useRef(null)
   const [tab, setTab] = useState('feed')
   const [theme, setTheme] = useThemeMode()
@@ -117,10 +119,10 @@ export default function App() {
 
   const panel = (
     <div id="panel" role="tabpanel" aria-labelledby={`tab-${active}`} className="panel-body">
-      {active === 'predict' && <Predict matchId={matchId} view={m.view} user={user} onLogin={() => setAuthOpen(true)} overResult={m.overResult} />}
+      {active === 'predict' && <Predict matchId={matchId} view={m.view} user={user} onLogin={() => setAuthOpen(true)} overResult={m.overResult} predictionsEnabled={m.siteSettings.predictions_enabled} />}
       {active === 'stats' && <Stats balls={m.balls} match={m.match} view={m.view} loading={loading} />}
       {active === 'table' && <Table board={m.board} user={user} loading={loading} />}
-      {active === 'chat' && <Chat matchId={matchId} chat={m.chat} user={user} onLogin={() => setAuthOpen(true)} />}
+      {active === 'chat' && <Chat matchId={matchId} chat={m.chat} user={user} onLogin={() => setAuthOpen(true)} chatEnabled={m.siteSettings.chat_enabled} />}
       {active === 'ask' && <Ask matchId={matchId} />}
     </div>
   )
@@ -176,7 +178,10 @@ export default function App() {
                 {profileMenuOpen ? (
                   <div className="profile-menu" role="menu" aria-label="Account options">
                     <div className="profile-head">
-                      <strong>{user.name}</strong>
+                      <div className="profile-head-row">
+                        <strong>{user.name}</strong>
+                        {user.role === 'admin' ? <span className="role-badge">Admin</span> : null}
+                      </div>
                       {user.email ? <small>{user.email}</small> : null}
                     </div>
                     <button
@@ -187,6 +192,16 @@ export default function App() {
                     >
                       <IconUser /><span>Manage profile</span>
                     </button>
+                    {user.role === 'admin' ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="profile-item"
+                        onClick={() => { setProfileMenuOpen(false); setSettingsOpen(true) }}
+                      >
+                        <IconSettings /><span>Settings</span>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       role="menuitem"
@@ -246,6 +261,13 @@ export default function App() {
         user={user}
         onClose={() => setProfileEditOpen(false)}
         onSave={(updated) => { setUser(updated); m.refreshBoard() }}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        user={user}
+        siteSettings={m.siteSettings}
+        onSettingsChange={m.setSiteSettings}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   )

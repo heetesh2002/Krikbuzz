@@ -45,6 +45,10 @@ export const api = {
   signup: (body) => req('/api/auth/signup', { method: 'POST', body }),
   me: () => req('/api/auth/me'),
   updateProfile: (body) => req('/api/auth/me', { method: 'PATCH', body }),
+  settings: () => req('/api/settings'),
+  updateSettings: (body) => req('/api/admin/settings', { method: 'PATCH', body }),
+  adminUsers: () => req('/api/admin/users'),
+  setUserBan: (uid, isBanned) => req(`/api/admin/users/${uid}`, { method: 'PATCH', body: { is_banned: isBanned } }),
 }
 
 export function wsUrl(matchId, since) {
