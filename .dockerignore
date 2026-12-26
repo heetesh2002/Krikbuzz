@@ -1,0 +1,10 @@
+**/node_modules
+**/__pycache__
+*.pyc
+*.db*
+.git
+.env
+.vapid_keys.json
+.pytest_cache
+frontend/dist
+backend/static
