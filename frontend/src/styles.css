@@ -89,7 +89,7 @@ button, input { font: inherit; color: inherit; }
 .num, .runs, .wk, .stats dd, .ov, .chip { font-variant-numeric: tabular-nums; }
 
 .app { position: relative; max-width: 1120px; margin: 0 auto; padding: 0 12px calc(76px + env(safe-area-inset-bottom)); }
-.app > :not(.snowfall) { position: relative; z-index: 1; }
+:where(.app > :not(.snowfall)) { position: relative; z-index: 1; }
 
 /* header banner */
 .top-banner { position: relative; margin: 10px 0 12px; border-radius: 18px; border: 1px solid var(--line); box-shadow: var(--shadow); }
